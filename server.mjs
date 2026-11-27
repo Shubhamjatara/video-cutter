@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -149,8 +150,11 @@ const staticFiles = new Map([
   ['/youtube-preview.mjs', ['youtube-preview.mjs', 'text/javascript']]
 ]);
 async function handle(req, res) {
-  if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host || ''))
-    throw new InputError('Open Cutroom using localhost or 127.0.0.1.', 403);
+  const host = req.headers.host || '';
+  const ipHost = /^(?:\[([\da-f:]+)\]|([\d.]+))(?::\d+)?$/i.exec(host);
+  const allowedIP = process.env.ALLOW_IP_HOSTS === 'true' && ipHost && isIP(ipHost[1] || ipHost[2]);
+  if (!allowedIP && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host))
+    throw new InputError('Use localhost or the configured VPS IP address.', 403);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; style-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
@@ -171,7 +175,7 @@ async function handle(req, res) {
   if (req.method === 'POST') {
     if (req.headers['x-cutroom-request'] !== '1' ||
         (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host))
-      throw new InputError('Open the app locally to submit this request.', 403);
+        throw new InputError('Submit this request from the Cutroom page.', 403);
     if (route === '/api/import') {
       const input = await body(req);
       if (input.authorized !== true) throw new InputError('Confirm you have permission to download this video.');

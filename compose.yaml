@@ -2,8 +2,11 @@ services:
   cutroom:
     build: .
     init: true
+    restart: unless-stopped
+    environment:
+      ALLOW_IP_HOSTS: "true"
     ports:
-      - "127.0.0.1:${WEB_PORT:-8888}:8888"
+      - "${BIND_ADDRESS:-0.0.0.0}:${WEB_PORT:-8888}:8888"
     volumes:
       - videos:/data
     security_opt:

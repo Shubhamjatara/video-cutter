@@ -12,7 +12,7 @@ From the folder containing `compose.yaml`, run
 docker compose up --build -d
 ```
 
-Open [http://localhost:8888](http://localhost:8888). To check startup or stop the service, run
+On a VPS, open `http://YOUR_VPS_IP:8888` using its public IPv4 address. Compose publishes TCP port 8888 on all IPv4 interfaces. For private use, set the provider firewall to allow inbound TCP 8888 from your own public IP. Anyone who can reach the app can view saved clips and submit jobs. On the same machine you can open [http://localhost:8888](http://localhost:8888). To check startup or stop the service, run
 
 ```sh
 docker compose ps
@@ -20,7 +20,7 @@ docker compose logs --tail=80 cutroom
 docker compose down
 ```
 
-The named `videos` volume preserves each item’s four-hour expiration deadline across stops and rebuilds. To change the host port, add `WEB_PORT=8090` to a `.env` file beside `compose.yaml`, run `docker compose up -d` again, and open port 8090. The app is designed for one user and one running instance per volume. Compose binds the service to the loopback interface.
+The named `videos` volume preserves each item's four-hour expiration deadline across stops and rebuilds. To change the host port, add `WEB_PORT=8090` to a `.env` file beside `compose.yaml`, run `docker compose up -d` again, and open port 8090. For local-only access or an SSH tunnel, set `BIND_ADDRESS=127.0.0.1` in that file. The app is designed for one user and one running instance per volume.
 
 ## Use the editor
 
