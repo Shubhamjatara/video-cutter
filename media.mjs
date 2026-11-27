@@ -1,0 +1,116 @@
+import { spawn } from 'node:child_process';
+import { readFile, readdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { youtubeId } from './public/youtube-url.mjs';
+
+const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
+const downloader = process.env.YTDLP_BIN || 'yt-dlp';
+const MAX_BYTES = 512 * 1024 * 1024;
+
+export class InputError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function timestamp(value) {
+  if (typeof value === 'string') {
+    const clipTime = /^(\d{2,8}:[0-5]\d:[0-5]\d):(\d{3})$/.exec(value.trim());
+    if (clipTime) value = clipTime[1] + '.' + clipTime[2];
+  }
+  if (typeof value !== 'string' || !/^\d{1,8}(?::[0-5]?\d){0,2}(?:\.\d{1,3})?$/.test(value.trim()))
+    throw new InputError('Enter HH:MM:SS:mmm (for example, 00:01:20:250), or seconds.');
+  return value.trim().split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
+}
+
+export function videoURL(value) {
+  const id = youtubeId(value);
+  if (!id) throw new InputError('Use a YouTube watch, Shorts, or youtu.be link to a single video.');
+  return 'https://www.youtube.com/watch?v=' + id;
+}
+
+function run(program, args, failure, timeout = 60 * 60 * 1000) {
+  return new Promise((resolve, reject) => {
+    // A separate Linux process group lets a timeout stop helper processes too.
+    const grouped = process.platform !== 'win32';
+    const child = spawn(program, args, { shell: false, windowsHide: true, detached: grouped,
+      stdio: ['ignore', 'ignore', 'pipe'] });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { grouped ? process.kill(-child.pid, 'SIGKILL') : child.kill('SIGKILL'); } catch {}
+    }, timeout);
+    let log = '';
+    child.stderr.setEncoding('utf8').on('data', chunk => { log = (log + chunk).slice(-8192); });
+    child.on('error', error => {
+      clearTimeout(timer);
+      reject(new Error(error.code === 'ENOENT' ? program + ' is missing on the server.' : failure));
+    });
+    child.on('close', code => {
+      clearTimeout(timer);
+      if (timedOut) return reject(new Error('Processing exceeded the one-hour time limit.'));
+      if (code !== 0) {
+        console.error(program, 'exited', code, log.slice(-1000));
+        return reject(new Error(failure));
+      }
+      resolve(log);
+    });
+  });
+}
+
+export function qualityFormat(quality = '1080') {
+  if (quality === 'best') return 'bv*+ba/b';
+  if (!['144', '240', '360', '480', '720', '1080', '1440', '2160'].includes(quality))
+    throw new InputError('Choose a supported download quality.');
+  // Shorts use the width as their resolution label (e.g. 720 × 1280).
+  const portrait = '[aspect_ratio<1][width<=' + quality + ']';
+  const height = '[height<=' + quality + ']';
+  return '(bv*' + portrait + '/bv*' + height + ')+ba/b' + portrait + '/b' + height;
+}
+
+export async function fetchVideo(url, dir, range, format) {
+  const filter = ['!is_live', '!is_upcoming'];
+  if (range) filter.push('duration >= ' + range.end.toFixed(3));
+  const downloadArgs = range
+    ? ['--download-sections', '*' + range.start.toFixed(3) + '-' + range.end.toFixed(3), '--force-keyframes-at-cuts']
+    : ['--max-filesize', String(MAX_BYTES)];
+  await run(downloader, ['--ignore-config', '--no-playlist', '--no-progress', '--no-simulate',
+    '--js-runtimes', 'node', '--socket-timeout', '30', '--retries', '2', '--no-cache-dir',
+    '--match-filter', filter.join(' & '), ...downloadArgs,
+    ...(process.env.FFMPEG_BIN ? ['--ffmpeg-location', ffmpeg] : []),
+    '-S', 'res', '-f', format, '--merge-output-format', 'mkv',
+    '--write-info-json', '-o', path.join(dir, 'source.%(ext)s'), '--', url],
+    'Download failed. Check that the video is public and available from this network.');
+  const filename = (await readdir(dir)).find(name => /^source\.(mp4|mkv|webm|mov|flv|3gp)$/.test(name));
+  if (!filename) throw new Error(range
+    ? 'Section unavailable. Check the start and end times against the on-demand video duration.'
+    : 'No downloadable video within the 512 MiB limit. Live streams are unsupported.');
+  const file = path.join(dir, filename);
+  if ((await stat(file)).size > MAX_BYTES) throw new Error('The downloaded source exceeds 512 MiB.');
+  const info = JSON.parse(await readFile(path.join(dir, 'source.info.json'), 'utf8'));
+  const title = String(info.title || 'YouTube video').slice(0, 200);
+  return { file, title: range ? title + ' [' + range.start + '–' + range.end + 's]' : title };
+}
+
+export async function encode(file, destination, range) {
+  const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y',
+    '-protocol_whitelist', 'file', '-format_whitelist', 'mov,matroska,webm,avi,flv,mpeg,mpegts,asf,ogg'];
+  if (range) args.push('-ss', range.start.toFixed(3));
+  args.push('-i', file);
+  if (range) args.push('-t', (range.end - range.start).toFixed(3));
+  args.push('-map', '0:V:0', '-map', '0:a:0?', '-map_metadata', '-1', '-map_chapters', '-1',
+    '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast',
+    '-threads', '2', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k',
+    '-movflags', '+faststart', destination);
+  await run(ffmpeg, args, 'FFmpeg could not read or convert this video. Try a different source file.');
+  // Probe the normalized MP4 header. FFmpeg reports its presentation duration in centiseconds.
+  const header = await run(ffmpeg, ['-hide_banner', '-nostdin', '-i', destination,
+    '-map_metadata', '-1', '-f', 'ffmetadata', '-'], 'Could not read the exported duration.');
+  const match = /Duration:\s*(\d+:\d{2}:\d{2}\.\d+)/.exec(header);
+  if (!match) throw new Error('The exported video has no readable duration.');
+  const duration = timestamp(match[1]);
+  if (duration <= 0) throw new Error('This selection is shorter than one playable frame.');
+  return duration;
+}
+

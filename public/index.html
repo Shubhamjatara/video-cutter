@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f4ef">
+  <title>Cutroom · Video workspace</title><link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><div class="brand"><span class="mark" aria-hidden="true">◩</span> Cutroom</div><span class="connection"><i></i><span id="connection">Connecting</span></span></header>
+  <main>
+    <h1>Video workspace<span>.</span></h1>
+    <div class="layout">
+      <aside>
+        <section class="panel import"><h2>Import from YouTube</h2>
+          <form id="linkForm">
+            <label for="url">Video URL</label><input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required>
+            <div id="youtubePreview" hidden>
+              <div id="youtubeFrame"></div>
+              <p class="hint" id="previewHelp" role="status"></p>
+            </div>
+            <label for="quality">Download quality</label>
+            <select id="quality">
+              <option value="best">Best available</option>
+              <option value="2160">Up to 2160p</option>
+              <option value="1440">Up to 1440p</option>
+              <option value="1080" selected>Up to 1080p</option>
+              <option value="720">Up to 720p</option>
+              <option value="480">Up to 480p</option>
+              <option value="360">Up to 360p</option>
+              <option value="240">Up to 240p</option>
+              <option value="144">Up to 144p</option>
+            </select>
+            <label class="check"><input type="checkbox" id="fullVideo"><span>Import entire video</span></label>
+            <div class="times" id="importRange">
+              <div><label for="clipStart">Clip start</label><input id="clipStart" value="00:00:00:000" placeholder="HH:MM:SS:mmm" aria-describedby="clipTimeFormat" required spellcheck="false"><button type="button" class="set" id="markStart" disabled>Mark start</button></div>
+              <div><label for="clipEnd">Clip end</label><input id="clipEnd" placeholder="HH:MM:SS:mmm" aria-describedby="clipTimeFormat" required spellcheck="false"><button type="button" class="set" id="markEnd" disabled>Mark end</button></div>
+              <small class="hint" id="clipTimeFormat">HH:MM:SS:mmm</small>
+            </div>
+            <label class="check"><input type="checkbox" id="authorized" required><span>I have permission to download this video.</span></label>
+            <button class="primary wide"><b id="importAction">Get clip</b><span aria-hidden="true">↗</span></button>
+          </form>
+          <p id="importMessage" class="message" role="status"></p>
+        </section>
+        <section class="panel bin"><div class="sectionhead"><h2>Media bin</h2><span class="count" id="count">0</span></div>
+          <ul id="items"></ul><p class="hint" id="emptyBin">Imported videos and exported clips appear here.</p>
+        </section>
+      </aside>
+      <section class="panel editor"><div class="sectionhead"><h2>Clip editor</h2><span class="format">MP4</span></div>
+        <div class="monitor">
+          <div id="placeholder"><div class="frame"><span class="play" aria-hidden="true"></span><strong id="monitorTitle">No video selected</strong><span id="monitorHelp">Import a video to start editing.</span></div></div>
+          <video id="video" controls preload="metadata" playsinline hidden aria-label="Video preview"></video>
+        </div>
+        <div class="asset"><div><h3 id="assetTitle">Preview</h3><p class="hint" id="details">No source loaded</p><p class="hint" id="expiry" hidden></p></div><a id="download" class="download" hidden>Download MP4 ↓</a></div>
+        <form id="trimForm"><fieldset id="trimFields" disabled><legend>Trim range</legend>
+          <div class="times"><div><label for="start">Start time</label><input id="start" value="00:00.000" required autocomplete="off" spellcheck="false"><button class="set" type="button" id="setStart">Set to playhead</button></div>
+          <div><label for="end">End time</label><input id="end" placeholder="00:00.000" required autocomplete="off" spellcheck="false"><button class="set" type="button" id="setEnd">Set to playhead</button></div></div>
+          <div class="actions"><span class="hint">Seconds or HH:MM:SS.mmm</span><button id="export" class="primary">Export clip <span aria-hidden="true">→</span></button></div>
+        </fieldset></form><p id="editMessage" role="status" class="message"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

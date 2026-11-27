@@ -1,0 +1,15 @@
+services:
+  cutroom:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8888}:8888"
+    volumes:
+      - videos:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  videos:
