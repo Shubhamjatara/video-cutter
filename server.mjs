@@ -15,6 +15,12 @@ const media = path.join(root, 'media');
 const catalog = new Map();
 const active = new Set();
 const port = Number(process.env.PORT || 8888);
+const publicOrigin = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN) : null;
+if (publicOrigin && (!['https:', 'http:'].includes(publicOrigin.protocol) ||
+    publicOrigin.username || publicOrigin.password || publicOrigin.pathname !== '/' ||
+    publicOrigin.search || publicOrigin.hash)) {
+  throw new Error('PUBLIC_ORIGIN must be the browser URL with scheme and host, without a path.');
+}
 const lifetime = 4 * 60 * 60 * 1000;
 
 function expired(item) {
@@ -153,8 +159,9 @@ async function handle(req, res) {
   const host = req.headers.host || '';
   const ipHost = /^(?:\[([\da-f:]+)\]|([\d.]+))(?::\d+)?$/i.exec(host);
   const allowedIP = process.env.ALLOW_IP_HOSTS === 'true' && ipHost && isIP(ipHost[1] || ipHost[2]);
-  if (!allowedIP && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host))
-    throw new InputError('Use localhost or the configured VPS IP address.', 403);
+  const publicHost = publicOrigin && host.toLowerCase() === publicOrigin.host;
+  if (!publicHost && !allowedIP && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host))
+    throw new InputError('Use the configured Cutroom address.', 403);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; style-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
@@ -173,9 +180,12 @@ async function handle(req, res) {
     }
   }
   if (req.method === 'POST') {
-    if (req.headers['x-cutroom-request'] !== '1' ||
-        (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host))
-        throw new InputError('Submit this request from the Cutroom page.', 403);
+    const origin = req.headers.origin;
+    const directOrigin = !publicHost && origin === 'http://' + host;
+    if (req.headers['x-cutroom-request'] !== '1')
+      throw new InputError('Submit this request using the Cutroom form.', 403);
+    if (origin !== undefined && !directOrigin && origin !== publicOrigin?.origin)
+      throw new InputError('Request origin mismatch. Set PUBLIC_ORIGIN to the address shown in your browser and recreate the container.', 403);
     if (route === '/api/import') {
       const input = await body(req);
       if (input.authorized !== true) throw new InputError('Confirm you have permission to download this video.');

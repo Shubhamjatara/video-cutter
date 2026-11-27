@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     environment:
       ALLOW_IP_HOSTS: "true"
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:${WEB_PORT:-8888}:8888"
     volumes:
