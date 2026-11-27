@@ -51,8 +51,18 @@ function run(program, args, failure, timeout = 60 * 60 * 1000) {
       clearTimeout(timer);
       if (timedOut) return reject(new Error('Processing exceeded the one-hour time limit.'));
       if (code !== 0) {
-        console.error(program, 'exited', code, log.slice(-1000));
-        return reject(new Error(failure));
+        let message = failure;
+        if (program === downloader) {
+          if (/sign in to confirm you.{1,3}re not a bot/i.test(log))
+            message = 'YouTube requires sign-in verification for this server request. Cutroom downloads anonymously.';
+          else if (/\b403\s+Forbidden\b/i.test(log))
+            message = 'YouTube refused access to the media stream (HTTP 403). The clip could not be downloaded.';
+          // Downloader stderr can contain signed media URLs, even in a truncated line.
+          console.error('yt-dlp exited', code, message);
+        } else {
+          console.error(program, 'exited', code, log.slice(-1000));
+        }
+        return reject(new Error(message));
       }
       resolve(log);
     });
