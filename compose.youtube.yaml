@@ -1,0 +1,11 @@
+services:
+  cutroom:
+    environment:
+      YOUTUBE_OWNER_SUB: "${YOUTUBE_OWNER_SUB:?Set your Cutroom account ID in .env}"
+      YOUTUBE_COOKIES_FILE: /run/secrets/youtube_cookies
+    secrets:
+      - youtube_cookies
+
+secrets:
+  youtube_cookies:
+    file: ./secrets/youtube-cookies.txt

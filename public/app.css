@@ -1,5 +1,6 @@
 :root{color-scheme:light;--ink:#202822;--muted:#59665e;--line:#d8dcd2;--paper:#f4f5ef;--green:#d6f681;font-family:"DM Sans","Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper)}
 *{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}
+.account{position:relative;font-size:14px}.account summary{cursor:pointer}.account[open]{z-index:2;background:white;padding:12px;border:1px solid var(--line);border-radius:8px}.account[open] p{overflow-wrap:anywhere}.account button{cursor:pointer}
 header,main{width:min(1240px,92vw);margin:auto}header{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #cbd1c7}
 .brand{font-size:24px;font-weight:750;letter-spacing:-1.2px;display:flex;align-items:center;gap:9px}.mark{display:grid;place-items:center;border-radius:7px;background:var(--ink);color:var(--green);width:30px;height:30px;font:25px/1 Arial}
 .connection,.format,.count,.hint,.message{font-size:13px}.connection{display:flex;align-items:center;gap:8px;color:var(--muted)}.connection i{width:7px;height:7px;border-radius:50%;background:#989e96}.connection.online i{background:#57774a}

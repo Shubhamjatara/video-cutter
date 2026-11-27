@@ -7,6 +7,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { InputError, qualityFormat, encode, fetchVideo, timestamp, videoURL } from './media.mjs';
+import { createAuth } from './auth.mjs';
 
 const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
 const root = path.resolve(process.env.DATA_DIR || 'data');
@@ -22,6 +23,7 @@ if (publicOrigin && (!['https:', 'http:'].includes(publicOrigin.protocol) ||
   throw new Error('PUBLIC_ORIGIN must be the browser URL with scheme and host, without a path.');
 }
 const lifetime = 4 * 60 * 60 * 1000;
+const auth = createAuth(publicOrigin || new URL('http://localhost:' + port), process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
 
 function expired(item) {
   return item.expiresAt !== undefined && Date.now() >= item.expiresAt;
@@ -87,14 +89,14 @@ async function body(req) {
   } catch {}
   throw new InputError('Invalid JSON object.');
 }
-function readyItem(id) {
+function readyItem(id, ownerId) {
   const item = catalog.get(id);
-  if (!item || item.status !== 'ready' || expired(item)) throw new InputError('Video is unavailable.', 404);
+  if (!item || item.ownerId !== ownerId || item.status !== 'ready' || expired(item)) throw new InputError('Video is unavailable.', 404);
   return item;
 }
-function newJob(title, kind) {
+function newJob(ownerId, title, kind) {
   if (active.size >= 2) throw new InputError('Both processing slots are busy. Try again shortly.', 429);
-  const item = { id: randomUUID(), title, kind, status: 'processing', created: new Date().toISOString() };
+  const item = { id: randomUUID(), ownerId, title, kind, status: 'processing', created: new Date().toISOString() };
   active.add(item.id);
   catalog.set(item.id, item);
   return item;
@@ -167,14 +169,21 @@ async function handle(req, res) {
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; style-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   const url = new URL(req.url, 'http://localhost');
   const route = url.pathname;
+  res.setHeader('Cache-Control', 'no-store');
+  const user = auth.account(req);
+  if (req.method === 'GET' && route === '/auth/google') return auth.start(req, res);
+  if (req.method === 'GET' && route === '/auth/google/callback') return auth.finish(req, res, url.searchParams);
+  if (!user && (route.startsWith('/api/') || route.startsWith('/media/')))
+    throw new InputError('Sign in to Cutroom with Google.', 401);
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (route === '/health') return json(res, 200, { status: 'ok' });
-    if (route === '/api/items') return json(res, 200, [...catalog.values()].filter(item => !expired(item)).sort((a,b) => b.created.localeCompare(a.created)));
+    if (route === '/api/account') return json(res, 200, user);
+    if (route === '/api/items') return json(res, 200, [...catalog.values()].filter(item => item.ownerId === user.id && !expired(item)).sort((a,b) => b.created.localeCompare(a.created)));
     const asset = /^\/media\/([a-f0-9-]+)$/.exec(route);
-    if (asset) return serveVideo(req, res, readyItem(asset[1]), url.searchParams.has('download'));
+    if (asset) return serveVideo(req, res, readyItem(asset[1], user.id), url.searchParams.has('download'));
     const page = staticFiles.get(route);
     if (page) {
-      const data = await readFile(path.join(publicDir, page[0]));
+      const data = await readFile(path.join(publicDir, route === '/' && !user ? 'login.html' : page[0]));
       res.writeHead(200, { 'Content-Type': page[1] + '; charset=utf-8', 'Content-Length': data.length });
       return res.end(req.method === 'HEAD' ? undefined : data);
     }
@@ -186,6 +195,7 @@ async function handle(req, res) {
       throw new InputError('Submit this request using the Cutroom form.', 403);
     if (origin !== undefined && !directOrigin && origin !== publicOrigin?.origin)
       throw new InputError('Request origin mismatch. Set PUBLIC_ORIGIN to the address shown in your browser and recreate the container.', 403);
+    if (route === '/api/logout') return auth.logout(req, res);
     if (route === '/api/import') {
       const input = await body(req);
       if (input.authorized !== true) throw new InputError('Confirm you have permission to download this video.');
@@ -198,19 +208,20 @@ async function handle(req, res) {
       } else if (input.start != null || input.end != null) {
         throw new InputError('Choose either a time range or a full video.');
       }
-      const item = newJob(range ? 'YouTube clip' : 'YouTube video', range ? 'Clip' : 'YouTube');
+      const item = newJob(user.id, range ? 'YouTube clip' : 'YouTube video', range ? 'Clip' : 'YouTube');
       if (range) item.range = range;
       item.phase = range ? 'Downloading selected section' : 'Downloading full video';
-      void publish(item, work => fetchVideo(link, work, range, format));
+      const cookies = user.id === process.env.YOUTUBE_OWNER_SUB ? process.env.YOUTUBE_COOKIES_FILE : undefined;
+      void publish(item, work => fetchVideo(link, work, range, format, cookies));
       return json(res, 202, item);
     }
     if (route === '/api/trim') {
       const input = await body(req);
-      const source = readyItem(input.id);
+      const source = readyItem(input.id, user.id);
       const start = timestamp(input.start), end = timestamp(input.end);
       if (end <= start || end > source.duration)
         throw new InputError('End must follow start and fall within the source duration.');
-      const item = newJob(source.title + ' · clip', 'Clip');
+      const item = newJob(user.id, source.title + ' · clip', 'Clip');
       item.sourceId = source.id;
       item.range = { start, end };
       void publish(item, async () => ({ file: path.join(media, source.id, 'video.mp4'), range: item.range }));

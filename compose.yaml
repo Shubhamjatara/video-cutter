@@ -6,6 +6,8 @@ services:
     environment:
       ALLOW_IP_HOSTS: "true"
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:${WEB_PORT:-8888}:8888"
     volumes:

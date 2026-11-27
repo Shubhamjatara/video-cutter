@@ -6,21 +6,48 @@ Cutroom is a local video downloader and clip editor. Import a single YouTube vid
 
 Install Docker with the Compose v2 plugin. On Windows or macOS, start Docker Desktop and use Linux containers. The first build needs internet access to install the base image, FFmpeg and yt-dlp.
 
-From the folder containing `compose.yaml`, run
+## Configure Google sign-in
 
-```sh
-docker compose up --build -d
+In Google Cloud's Google Auth Platform, configure Branding and Audience, add your email as a test user if the app is in testing, and create a Web application client under Clients. Register the exact authorized redirect URI, such as `https://clips.example.com/auth/google/callback`. For local development register `http://localhost:8888/auth/google/callback` and use `http://localhost:8888` as the public origin. Public deployments require HTTPS. [Google setup guide](https://developers.google.com/identity/openid-connect/openid-connect)
+
+On the VPS, edit `.env` beside `compose.yaml`. Replace the examples with your actual hostname and credentials. Keep an existing port or proxy setting if it matches your deployment.
+
+```dotenv
+PUBLIC_ORIGIN=https://clips.example.com
+GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-web-client-secret
+BIND_ADDRESS=127.0.0.1
 ```
 
-On a VPS, open `http://YOUR_VPS_IP:8888` using its public IPv4 address. Compose publishes TCP port 8888 on all IPv4 interfaces. For private use, set the provider firewall to allow inbound TCP 8888 from your own public IP. Anyone who can reach the app can view saved clips and submit jobs. On the same machine you can open [http://localhost:8888](http://localhost:8888). To check startup or stop the service, run
+With a reverse proxy on the VPS, forward your HTTPS hostname to `127.0.0.1:8888`. Start the service from the project directory.
 
 ```sh
+chmod 600 .env
+docker compose up -d --build
 docker compose ps
-docker compose logs --tail=80 cutroom
-docker compose down
 ```
 
-The named `videos` volume preserves each item's four-hour expiration deadline across stops and rebuilds. To change the host port, add `WEB_PORT=8090` to a `.env` file beside `compose.yaml`, run `docker compose up -d` again, and open port 8090. For local-only access or an SSH tunnel, set `BIND_ADDRESS=127.0.0.1` in that file. The app is designed for one user and one running instance per volume.
+Open your configured address and choose **Continue with Google**. The first sign-in opens your workspace. Only that Google account can list, preview, download or further trim its clips. Pre-upgrade clips have no recorded owner and expire on their existing schedule. Sessions last 24 hours and restarting Cutroom requires signing in again. One running instance owns the named `videos` volume. To change the host port, set `WEB_PORT` and update your proxy or local callback accordingly.
+
+## YouTube asks for sign-in verification on the VPS
+
+Google sign-in identifies a Cutroom user. YouTube separately evaluates the media request coming from the VPS. To use your own authorized YouTube session for your jobs:
+
+1. Sign in to Cutroom. Open **Account** and copy **Account ID**. Add `YOUTUBE_OWNER_SUB=your-numeric-account-id` to the VPS `.env`. Only this exact Google account can submit jobs using the mounted session. Other accounts can use public videos when YouTube accepts the anonymous request.
+2. In your browser, sign in to YouTube, complete any verification it presents and confirm you can play the video. Follow [yt-dlp’s YouTube cookie export guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies) to export only youtube.com cookies in Netscape format. The file grants access to your session. Keep it out of Git, chat and the web root. yt-dlp documents account suspension risk when using an account for downloads.
+3. From the VPS project directory, run `install -d -m 700 secrets`. Transfer the file over SSH/SFTP to `secrets/youtube-cookies.txt`. From your computer, for example, use `scp youtube-cookies.txt root@YOUR_VPS:/home/video-cutter/secrets/youtube-cookies.txt`. On the VPS give the container user read access and start with the optional secret mounted:
+
+```sh
+cd /home/video-cutter
+chown 1000:1000 secrets/youtube-cookies.txt
+chmod 400 secrets/youtube-cookies.txt
+docker compose -f compose.yaml -f compose.youtube.yaml up -d --build
+docker compose exec cutroom sh -c 'test -r /run/secrets/youtube_cookies && echo "Session file readable"'
+```
+
+4. Sign back in to Cutroom with the designated account and request a short clip. Try an authorized five-second interval first. If YouTube still requests verification, reopen the video on YouTube and refresh the export. After replacing the file, use `docker compose -f compose.yaml -f compose.youtube.yaml up -d --force-recreate` to remount it. A valid session can still receive HTTP 403. If YouTube continues to reject the VPS, use your original video or download your own upload from YouTube Studio. Cutroom cannot complete a human check on the server.
+
+Keep both Compose filenames in future deploy commands while this feature is enabled. To disconnect the YouTube session, recreate with only the base Compose file and revoke that browser session in Google account settings. Signed-in downloads use a private working copy per job, removed after the download. Cutroom stores no Google OAuth access tokens on disk.
 
 ## Use the editor
 
@@ -54,11 +81,13 @@ The app passes the selected interval to yt-dlp before media transfer and convert
 
 ## Verify a clip
 
+Run `node --test test/access.test.mjs` with Node 24 to check sign-in, cross-account access controls and owner-only download credentials using simulated external services.
+
 Paste an authorized YouTube video over ten seconds long. Select **Up to 720p**, mark a five-second section, and click **Get clip**. Download the resulting MP4 and check its duration and dimensions in a media player. A lower-resolution source produces a lower-resolution clip.
 
 ## Troubleshooting
 
-**YouTube import fails.** Check the URL and confirm the video is available from the server's network. Private videos, active live streams and videos requiring account credentials are outside the supported workflow. To refresh yt-dlp after an upstream change, rebuild and restart.
+**YouTube import fails.** Check the URL and confirm the video is available from the server's network. For sign-in verification, use the owner session setup above. Active live streams are unsupported. To refresh yt-dlp after an upstream change, rebuild and restart.
 
 ```sh
 docker compose build --pull --no-cache
@@ -67,5 +96,5 @@ docker compose up -d
 
 **Export fails.** Open the failed item in the media bin for its message. Check free disk space and run `docker compose logs --tail=80 cutroom` for FFmpeg diagnostics.
 
-**Run the server directly for development.** With Node.js 24, FFmpeg with libx264/AAC, and a current yt-dlp installation with its default extras on PATH, run `node server.mjs` and open the same URL. Override `FFMPEG_BIN` or `YTDLP_BIN` for nonstandard executable locations. Native runs bind to 127.0.0.1 and store media in `./data` by default. Use `DATA_DIR` to select a dedicated application data directory and `PORT` to select a port.
+**Run the server directly for development.** With Node.js 24, FFmpeg with libx264/AAC, and a current yt-dlp installation with its default extras on PATH, set PUBLIC_ORIGIN to the registered localhost origin in .env and run `node --env-file=.env server.mjs`. Open that localhost address. Override `FFMPEG_BIN` or `YTDLP_BIN` for nonstandard executable locations. Native runs bind to 127.0.0.1 and store media in `./data` by default. Use `DATA_DIR` to select a dedicated application data directory and `PORT` to select a port.
 

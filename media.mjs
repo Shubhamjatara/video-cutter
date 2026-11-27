@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { youtubeId } from './public/youtube-url.mjs';
 
@@ -54,7 +54,9 @@ function run(program, args, failure, timeout = 60 * 60 * 1000) {
         let message = failure;
         if (program === downloader) {
           if (/sign in to confirm you.{1,3}re not a bot/i.test(log))
-            message = 'YouTube requires sign-in verification for this server request. Cutroom downloads anonymously.';
+            message = args.includes('--cookies')
+              ? 'YouTube still requires verification. Open YouTube in your browser, complete the check, then refresh the owner cookie file on the VPS.'
+              : 'YouTube requires verification for this server. The VPS owner can connect an authorized YouTube session for their own clips. See README.';
           else if (/\b403\s+Forbidden\b/i.test(log))
             message = 'YouTube refused access to the media stream (HTTP 403). The clip could not be downloaded.';
           // Downloader stderr can contain signed media URLs, even in a truncated line.
@@ -79,19 +81,37 @@ export function qualityFormat(quality = '1080') {
   return '(bv*' + portrait + '/bv*' + height + ')+ba/b' + portrait + '/b' + height;
 }
 
-export async function fetchVideo(url, dir, range, format) {
+export async function fetchVideo(url, dir, range, format, cookieSource) {
   const filter = ['!is_live', '!is_upcoming'];
   if (range) filter.push('duration >= ' + range.end.toFixed(3));
   const downloadArgs = range
     ? ['--download-sections', '*' + range.start.toFixed(3) + '-' + range.end.toFixed(3), '--force-keyframes-at-cuts']
     : ['--max-filesize', String(MAX_BYTES)];
-  await run(downloader, ['--ignore-config', '--no-playlist', '--no-progress', '--no-simulate',
+  const args = ['--ignore-config', '--no-playlist', '--no-progress', '--no-simulate',
     '--js-runtimes', 'node', '--socket-timeout', '30', '--retries', '2', '--no-cache-dir',
     '--match-filter', filter.join(' & '), ...downloadArgs,
     ...(process.env.FFMPEG_BIN ? ['--ffmpeg-location', ffmpeg] : []),
     '-S', 'res', '-f', format, '--merge-output-format', 'mkv',
-    '--write-info-json', '-o', path.join(dir, 'source.%(ext)s'), '--', url],
-    'Download failed. Check that the video is public and available from this network.');
+    '--write-info-json', '-o', path.join(dir, 'source.%(ext)s'), '--', url];
+  let jar;
+  if (cookieSource) {
+    let lines;
+    try {
+      lines = (await readFile(cookieSource, 'utf8')).split(/\r?\n/).filter(line => {
+        const fields = line.replace(/^#HttpOnly_/, '').split('\t');
+        return fields.length === 7 && /^(?:\.?youtube\.com|\.?[a-z0-9.-]+\.youtube\.com)$/i.test(fields[0]);
+      });
+    } catch { throw new Error('Cannot read the owner YouTube cookie file. Check the VPS secret mount and file permissions.'); }
+    if (!lines.length) throw new Error('The owner cookie file needs youtube.com cookies in Netscape format.');
+    jar = path.join(dir, 'youtube-cookies.txt');
+    await writeFile(jar, '# Netscape HTTP Cookie File\n' + lines.join('\n') + '\n', { mode: 0o600, flag: 'wx' });
+    args.unshift('--cookies', jar);
+  }
+  try {
+    await run(downloader, args, 'Download failed. Check that the video is available from this network.');
+  } finally {
+    if (jar) await unlink(jar);
+  }
   const filename = (await readdir(dir)).find(name => /^source\.(mp4|mkv|webm|mov|flv|3gp)$/.test(name));
   if (!filename) throw new Error(range
     ? 'Section unavailable. Check the start and end times against the on-demand video duration.'

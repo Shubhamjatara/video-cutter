@@ -1,6 +1,22 @@
 import { setupYouTubePreview } from './youtube-preview.mjs';
 const el = id => document.getElementById(id);
 const video = el('video');
+async function loadAccount() {
+  const response = await fetch('/api/account');
+  if (response.status === 401) return location.replace('/');
+  if (!response.ok) throw new Error('Account unavailable');
+  const account = await response.json();
+  el('accountEmail').textContent = account.email;
+  el('accountId').textContent = account.id;
+}
+void loadAccount().catch(() => { el('accountEmail').textContent = 'Account details unavailable'; });
+el('logout').onclick = async () => {
+  try {
+    const response = await fetch('/api/logout', { method: 'POST', headers: { 'X-Cutroom-Request': '1' } });
+    if (response.ok || response.status === 401) return location.replace('/');
+  } catch {}
+  el('accountEmail').textContent = 'Could not sign out. Try again.';
+};
 let items = [], selectedId = null, rendered = '', lastList = '';
 let refreshVersion = 0, exporting = false;
 
@@ -77,6 +93,7 @@ async function refresh() {
   const version = ++refreshVersion;
   try {
     const response = await fetch('/api/items', { cache: 'no-store' });
+    if (response.status === 401) return location.replace('/');
     if (!response.ok) throw new Error('Offline');
     const incoming = await response.json();
     if (version !== refreshVersion) return;
