@@ -14,7 +14,9 @@ globalThis.fetch = async (url, options) => {
   const sub = options.headers.Authorization.slice('Bearer '.length);
   return Response.json({ sub, email_verified: true, email: sub + '@example.com' });
 };
-processes.spawn = (program, args) => {
+const nativeSpawn = processes.spawn;
+processes.spawn = (program, args, options) => {
+  if (args[0]?.endsWith('batch_zip.py')) return nativeSpawn(program, args, options);
   const child = new EventEmitter();
   child.stderr = new PassThrough();
   const finish = (message, code) => {
@@ -34,6 +36,10 @@ processes.spawn = (program, args) => {
   }));
   const section = args[args.indexOf('--download-sections') + 1];
   appendFileSync(path.join(process.env.DATA_DIR, 'sections.log'), section + '\n');
+  if (section === '*90.000-95.000') {
+    child.kill = () => { child.stderr.end(); setImmediate(() => child.emit('close', 1)); };
+    return child;
+  }
   if (section === '*265.000-315.000') {
     writeFileSync(path.join(dir, 'source.mp4'), 'mock section');
     writeFileSync(path.join(dir, 'source.info.json'), JSON.stringify({ title: 'Fixture video' }));

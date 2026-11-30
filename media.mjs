@@ -5,7 +5,7 @@ import { youtubeId } from './public/youtube-url.mjs';
 
 const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
 const downloader = process.env.YTDLP_BIN || 'yt-dlp';
-const MAX_BYTES = 512 * 1024 * 1024;
+export const MAX_BYTES = 512 * 1024 * 1024;
 
 export class InputError extends Error {
   constructor(message, status = 400) {
@@ -57,17 +57,24 @@ export function parseRanges(text) {
   return ranges;
 }
 
-function run(program, args, failure, timeout = 60 * 60 * 1000) {
+function run(program, args, failure, signal) {
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     // A separate Linux process group lets a timeout stop helper processes too.
     const grouped = process.platform !== 'win32';
     const child = spawn(program, args, { shell: false, windowsHide: true, detached: grouped,
       stdio: ['ignore', 'ignore', 'pipe'] });
     let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try { grouped ? process.kill(-child.pid, 'SIGKILL') : child.kill('SIGKILL'); } catch {}
-    }, timeout);
+    const stop = () => {
+      if (grouped && child.pid) {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+      } else if (child.pid && process.platform === 'win32') {
+        spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+          .on('error', () => child.kill());
+      } else child.kill();
+    };
+    signal?.addEventListener('abort', stop, { once: true });
+    const timer = setTimeout(() => { timedOut = true; stop(); }, 3600000);
     let log = '';
     child.stderr.setEncoding('utf8').on('data', chunk => { log = (log + chunk).slice(-8192); });
     child.on('error', error => {
@@ -76,6 +83,8 @@ function run(program, args, failure, timeout = 60 * 60 * 1000) {
     });
     child.on('close', code => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      if (signal?.aborted) return reject(signal.reason);
       if (timedOut) return reject(new Error('Processing exceeded the one-hour time limit.'));
       if (code !== 0) {
         let message = failure;
@@ -108,7 +117,7 @@ export function qualityFormat(quality = '1080') {
   return '(bv*' + portrait + '/bv*' + height + ')+ba/b' + portrait + '/b' + height;
 }
 
-export async function fetchVideo(url, dir, range, format, cookieSource) {
+export async function fetchVideo(url, dir, range, format, cookieSource, signal) {
   const filter = ['!is_live', '!is_upcoming'];
   if (range) filter.push('duration >= ' + range.end.toFixed(3));
   const downloadArgs = range
@@ -135,7 +144,7 @@ export async function fetchVideo(url, dir, range, format, cookieSource) {
     args.unshift('--cookies', jar);
   }
   try {
-    await run(downloader, args, 'Download failed. Check that the video is available from this network.');
+    await run(downloader, args, 'Download failed. Check that the video is available from this network.', signal);
   } finally {
     if (jar) await unlink(jar);
   }
@@ -150,7 +159,7 @@ export async function fetchVideo(url, dir, range, format, cookieSource) {
   return { file, title: range ? title + ' [' + range.start + '–' + range.end + 's]' : title };
 }
 
-export async function encode(file, destination, range) {
+export async function encode(file, destination, range, signal) {
   const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y',
     '-protocol_whitelist', 'file', '-format_whitelist', 'mov,matroska,webm,avi,flv,mpeg,mpegts,asf,ogg'];
   if (range) args.push('-ss', range.start.toFixed(3));
@@ -160,10 +169,10 @@ export async function encode(file, destination, range) {
     '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast',
     '-threads', '2', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k',
     '-movflags', '+faststart', destination);
-  await run(ffmpeg, args, 'FFmpeg could not read or convert this video. Try a different source file.');
+  await run(ffmpeg, args, 'FFmpeg could not read or convert this video. Try a different source file.', signal);
   // Probe the normalized MP4 header. FFmpeg reports its presentation duration in centiseconds.
   const header = await run(ffmpeg, ['-hide_banner', '-nostdin', '-i', destination,
-    '-map_metadata', '-1', '-f', 'ffmetadata', '-'], 'Could not read the exported duration.');
+    '-map_metadata', '-1', '-f', 'ffmetadata', '-'], 'Could not read the exported duration.', signal);
   const match = /Duration:\s*(\d+:\d{2}:\d{2}\.\d+)/.exec(header);
   if (!match) throw new Error('The exported video has no readable duration.');
   const duration = timestamp(match[1]);

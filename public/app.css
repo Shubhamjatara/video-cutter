@@ -28,6 +28,12 @@ fieldset{border:0;margin:18px 0 0;padding:0;min-width:0}legend{font-size:18px;ma
 .import h2{margin-bottom:18px}
 label[for="quality"]{margin-top:14px}
 label[for="importMode"]{margin-top:14px}
-#importMode,#ranges{width:100%;padding:11px 12px;border:1px solid #bac3b7;border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:14px}
-#importMode{margin-bottom:16px}
-#ranges{resize:vertical;font-family:ui-monospace,Consolas,monospace;line-height:1.55}
+#importMode,#ranges,#trimRanges,#sourceType,#trimMode{width:100%;padding:11px 12px;border:1px solid #bac3b7;border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:14px}
+#importMode,#sourceType,#trimMode{margin-bottom:16px}
+#ranges,#trimRanges{resize:vertical;font-family:ui-monospace,Consolas,monospace;line-height:1.55}
+.bin li{display:flex;align-items:center;gap:8px}.bin .item{min-width:0;flex:1}.bin li>.set{padding:8px}
+#batchDownload{display:inline-block;margin-top:10px}
+#items{max-height:440px;overflow:auto}.bin #items ul{max-height:none;overflow:visible}
+.binGroupHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line)}
+.binGroupHeader h3{font-size:14px}.binGroupHeader label{display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap;cursor:pointer}
+.bin input[type=checkbox]{accent-color:#425637}.bin #zipForm{margin-bottom:10px}

@@ -3,5 +3,6 @@
 !server.mjs
 !media.mjs
 !auth.mjs
+!batch_zip.py
 !public
 !public/**

@@ -1,6 +1,6 @@
 # Cutroom
 
-Cutroom is a local video downloader and clip editor. Import a single YouTube video you own or have permission to download. The browser previews the full video and exported clips. FFmpeg runs on the server and produces H.264 MP4 with AAC audio when the source has an audio track.
+Cutroom is a video downloader and clip editor. Choose a video from your computer or import a YouTube video you own or have permission to download. The browser previews the full video and exported clips. FFmpeg runs on the server and produces H.264 MP4 with AAC audio when the source has an audio track.
 
 ## Run with Docker
 
@@ -61,6 +61,12 @@ Keep both Compose filenames in future deploy commands while this feature is enab
 FFmpeg re-encodes each cut so it can start between source keyframes. Playback duration can differ slightly from the requested interval due to frame boundaries and audio padding. The downloaded full video and all clips are MP4 conversions.
 
 ### Process multiple clips
+
+The **Media bin** groups each import or trim run under its creation date and time in your browser's local time zone. Check individual finished videos, or click **Select all** under a run header to select its currently finished videos. Click **Download selected ZIP** to download exactly the checked items, in their displayed order. This also works while other clips in a YouTube or uploaded-video batch are processing.
+
+Click **Cancel** beside a processing or queued clip in the media bin to stop that clip. The rest of its batch continues. When the batch finishes, select any member and click **Download batch ZIP**. Each multi-clip submission has its own archive, containing its completed, unexpired MP4s in the order entered. Canceled and failed clips are omitted. A single-clip submission offers only its MP4. The ZIP streams on demand using Python 3 (included in Docker). Native installs can set `ZIP_PYTHON` to their Python executable.
+
+For a file on your PC, choose **From computer**, select a video up to 512 MiB, and click **Upload to editor**. Keep the tab open until the upload finishes. Cutroom then prepares a playable MP4 in your private media bin. In the clip editor, set start and end times or mark them during playback, then click **Export clip**. To cut several parts from the same upload, choose **Multiple clips** in the editor, paste your ranges and click **Proceed with clips**. You can select the uploaded source again for more cuts. Uploads and clips expire four hours after each MP4 is ready. Your original file stays on your computer.
 
 Paste the source YouTube URL, choose a quality, and select **Multiple clips** under **What to import**. Enter one range per line:
 

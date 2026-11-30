@@ -7,7 +7,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ENV PATH="/opt/ytdlp/bin:${PATH}" DATA_DIR=/data PORT=8888 HOST=0.0.0.0
 WORKDIR /app
-COPY server.mjs media.mjs auth.mjs ./
+COPY server.mjs media.mjs auth.mjs batch_zip.py ./
 COPY public ./public
 RUN mkdir -p /data && chown node:node /data \
     && yt-dlp --version && ffmpeg -version > /dev/null

@@ -12,7 +12,16 @@
     <h1>Video workspace<span>.</span></h1>
     <div class="layout">
       <aside>
-        <section class="panel import"><h2>Import from YouTube</h2>
+        <section class="panel import"><h2>Import video</h2>
+          <label for="sourceType">Video source</label>
+          <select id="sourceType"><option value="youtube">YouTube</option><option value="computer">From computer</option></select>
+          <form id="uploadForm" hidden>
+            <label for="uploadFile">Video file</label>
+            <input id="uploadFile" type="file" accept="video/*,.mkv,.avi,.mov,.webm,.m4v" aria-describedby="uploadHelp" required>
+            <p id="uploadHelp" class="hint">Up to 512 MiB. Upload once, then choose your cut points in the clip editor.</p>
+            <button class="primary wide" type="submit">Upload to editor</button>
+            <p id="uploadMessage" class="message" role="status"></p>
+          </form>
           <form id="linkForm">
             <label for="url">Video URL</label><input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required>
             <div id="youtubePreview" hidden>
@@ -53,7 +62,10 @@
           <p id="importMessage" class="message" role="status"></p>
         </section>
         <section class="panel bin"><div class="sectionhead"><h2>Media bin</h2><span class="count" id="count">0</span></div>
-          <ul id="items"></ul><p class="hint" id="emptyBin">Imported videos and exported clips appear here.</p>
+          <form id="zipForm" method="post" action="/api/selection.zip" hidden>
+            <button id="zipSelected" class="primary" type="submit">Download selected ZIP</button>
+          </form>
+          <div id="items"></div><p class="hint" id="emptyBin">Imported videos and exported clips appear here.</p>
         </section>
       </aside>
       <section class="panel editor"><div class="sectionhead"><h2>Clip editor</h2><span class="format">MP4</span></div>
@@ -62,10 +74,17 @@
           <video id="video" controls preload="metadata" playsinline hidden aria-label="Video preview"></video>
         </div>
         <div class="asset"><div><h3 id="assetTitle">Preview</h3><p class="hint" id="details">No source loaded</p><p class="hint" id="expiry" hidden></p></div><a id="download" class="download" hidden>Download MP4 ↓</a></div>
+        <a id="batchDownload" class="download" hidden>Download batch ZIP</a>
         <form id="trimForm"><fieldset id="trimFields" disabled><legend>Trim range</legend>
-          <div class="times"><div><label for="start">Start time</label><input id="start" value="00:00.000" required autocomplete="off" spellcheck="false"><button class="set" type="button" id="setStart">Set to playhead</button></div>
+          <label for="trimMode">Clips to export</label>
+          <select id="trimMode"><option value="single">Single clip</option><option value="batch">Multiple clips</option></select>
+          <div id="trimBatch" hidden><label for="trimRanges">Time ranges</label>
+            <textarea id="trimRanges" rows="4" placeholder="4:25 – 5:15&#10;5:40 – 6:10" aria-describedby="trimBatchHelp" required disabled></textarea>
+            <small id="trimBatchHelp" class="hint">One range per line. Use minutes:seconds or hours:minutes:seconds.</small>
+          </div>
+          <div class="times" id="trimSingle"><div><label for="start">Start time</label><input id="start" value="00:00.000" required autocomplete="off" spellcheck="false"><button class="set" type="button" id="setStart">Set to playhead</button></div>
           <div><label for="end">End time</label><input id="end" placeholder="00:00.000" required autocomplete="off" spellcheck="false"><button class="set" type="button" id="setEnd">Set to playhead</button></div></div>
-          <div class="actions"><span class="hint">Seconds or HH:MM:SS.mmm</span><button id="export" class="primary">Export clip <span aria-hidden="true">→</span></button></div>
+          <div class="actions"><span class="hint" id="singleHint">Seconds or HH:MM:SS.mmm</span><button id="export" class="primary">Export clip</button></div>
         </fieldset></form><p id="editMessage" role="status" class="message"></p>
       </section>
     </div>
