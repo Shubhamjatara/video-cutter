@@ -30,7 +30,12 @@ export function createAuth(origin, clientId, secret, request = fetch) {
   }
   function start(req, res) {
     if (!enabled) throw new InputError('Google sign-in needs a web client ID, client secret and HTTPS public origin (localhost works for development).', 503);
-    if (req.headers.host?.toLowerCase() !== origin.host) return redirect(res, new URL('/auth/google', origin).href);
+    // Caddy may forward the public host separately from the upstream Host.
+    // All redirect destinations still come from the configured origin.
+    const forwardedHost = req.headers['x-forwarded-host'];
+    if (req.headers.host?.toLowerCase() !== origin.host &&
+        !(typeof forwardedHost === 'string' && forwardedHost.toLowerCase() === origin.host))
+      return redirect(res, new URL('/auth/google', origin).href);
     pending.delete(cookieValue(req, prefix + 'login'));
     const browser = randomToken(), state = randomToken(), verifier = randomToken();
     pending.set(browser, { state, verifier, until: Date.now() + 600000 });

@@ -7,6 +7,23 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { setTimeout as pause } from 'node:timers/promises';
+import { createAuth } from '../auth.mjs';
+
+test('proxied Google sign-in uses the configured public callback', () => {
+  const site = new URL('https://cutroom.189.72.155.208.sslip.io');
+  const auth = createAuth(site, 'client', 'secret');
+  function location(forwardedHost) {
+    let target;
+    auth.start({ headers: { host: '127.0.0.1:8888', 'x-forwarded-host': forwardedHost } }, {
+      setHeader() {}, writeHead(status, headers) { assert.equal(status, 303); target = headers.Location; }, end() {}
+    });
+    return new URL(target);
+  }
+  const google = location(site.host);
+  assert.equal(google.hostname, 'accounts.google.com');
+  assert.equal(google.searchParams.get('redirect_uri'), site.origin + '/auth/google/callback');
+  assert.equal(location('other.example').href, site.origin + '/auth/google');
+});
 
 test('Google sessions isolate media and the owner YouTube cookie file', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'cutroom-access-'));
