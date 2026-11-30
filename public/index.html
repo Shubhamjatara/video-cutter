@@ -31,11 +31,21 @@
               <option value="240">Up to 240p</option>
               <option value="144">Up to 144p</option>
             </select>
-            <label class="check"><input type="checkbox" id="fullVideo"><span>Import entire video</span></label>
+            <label for="importMode">What to import</label>
+            <select id="importMode">
+              <option value="single">Single clip</option>
+              <option value="batch">Multiple clips</option>
+              <option value="full">Entire video</option>
+            </select>
             <div class="times" id="importRange">
               <div><label for="clipStart">Clip start</label><input id="clipStart" value="00:00:00:000" placeholder="HH:MM:SS:mmm" aria-describedby="clipTimeFormat" required spellcheck="false"><button type="button" class="set" id="markStart" disabled>Mark start</button></div>
               <div><label for="clipEnd">Clip end</label><input id="clipEnd" placeholder="HH:MM:SS:mmm" aria-describedby="clipTimeFormat" required spellcheck="false"><button type="button" class="set" id="markEnd" disabled>Mark end</button></div>
               <small class="hint" id="clipTimeFormat">HH:MM:SS:mmm</small>
+            </div>
+            <div id="batchRange" hidden>
+              <label for="ranges">Time ranges</label>
+              <textarea id="ranges" rows="5" placeholder="4:25 – 5:15&#10;1:02:10 – 1:03:00" aria-describedby="rangeHelp" spellcheck="false" disabled required></textarea>
+              <small class="hint" id="rangeHelp">One clip per line. Use minutes:seconds, hours:minutes:seconds, or labels like 4 min 25 sec. Add .250 for milliseconds.</small>
             </div>
             <label class="check"><input type="checkbox" id="authorized" required><span>I have permission to download this video.</span></label>
             <button class="primary wide"><b id="importAction">Get clip</b><span aria-hidden="true">↗</span></button>

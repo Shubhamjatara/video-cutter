@@ -58,7 +58,8 @@ function draw() {
       const title = document.createElement('strong'), meta = document.createElement('small');
       icon.textContent = entry.kind === 'Clip' ? '✂' : '▷';
       icon.className = 'itemIcon'; icon.setAttribute('aria-hidden', 'true');
-      detail.className = 'itemText'; title.textContent = entry.title;
+      detail.className = 'itemText';
+      title.textContent = (entry.position ? entry.position + ' · ' : '') + entry.title;
       meta.textContent = entry.kind + ' · ' + (entry.status === 'ready' ? clock(entry.duration) : entry.status);
       btn.className = 'item'; btn.setAttribute('aria-current', String(entry.id === selectedId));
       btn.addEventListener('click', () => choose(entry.id));
@@ -115,17 +116,20 @@ async function post(url, body) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Request failed.');
   ++refreshVersion;
-  items = [data, ...items.filter(item => item.id !== data.id)];
-  choose(data.id);
+  const added = Array.isArray(data) ? data : [data];
+  const ids = new Set(added.map(item => item.id));
+  items = [...added, ...items.filter(item => !ids.has(item.id))];
+  choose(added[0].id);
   await refresh();
+  return added.length;
 }
 function syncImportRange() {
-  const full = el('fullVideo').checked;
-  el('importRange').hidden = full;
-  el('clipStart').disabled = el('clipEnd').disabled = full;
-  el('importAction').textContent = full ? 'Get full video' : 'Get clip';
+  const mode = el('importMode').value;
+  el('importRange').hidden = el('clipStart').disabled = el('clipEnd').disabled = mode !== 'single';
+  el('batchRange').hidden = el('ranges').disabled = mode !== 'batch';
+  el('importAction').textContent = { single: 'Get clip', full: 'Get full video', batch: 'Proceed with clips' }[mode];
 }
-el('fullVideo').onchange = syncImportRange;
+el('importMode').onchange = syncImportRange;
 syncImportRange();
 el('linkForm').onsubmit = async event => {
   event.preventDefault();
@@ -133,12 +137,13 @@ el('linkForm').onsubmit = async event => {
   button.disabled = true;
   el('importMessage').textContent = 'Starting import…';
   try {
-    const selection = el('fullVideo').checked ? { fullVideo: true } :
-      { start: el('clipStart').value, end: el('clipEnd').value };
-    await post('/api/import', { url: el('url').value, authorized: el('authorized').checked,
+    const mode = el('importMode').value;
+    const selection = { single: { start: el('clipStart').value, end: el('clipEnd').value },
+      full: { fullVideo: true }, batch: { ranges: el('ranges').value } }[mode];
+    const count = await post('/api/import', { url: el('url').value, authorized: el('authorized').checked,
       quality: el('quality').value, ...selection });
     youtubePreview.pause();
-    el('importMessage').textContent = '';
+    el('importMessage').textContent = mode === 'batch' ? count + ' submitted. Follow each clip in the media bin.' : '';
   } catch (error) { el('importMessage').textContent = error.message; }
   finally { button.disabled = false; }
 };

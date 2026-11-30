@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
-import { InputError, qualityFormat, encode, fetchVideo, timestamp, videoURL } from './media.mjs';
+import { InputError, qualityFormat, encode, fetchVideo, parseRanges, timestamp, videoURL } from './media.mjs';
 import { createAuth } from './auth.mjs';
 
 const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
@@ -94,10 +94,10 @@ function readyItem(id, ownerId) {
   if (!item || item.ownerId !== ownerId || item.status !== 'ready' || expired(item)) throw new InputError('Video is unavailable.', 404);
   return item;
 }
-function newJob(ownerId, title, kind) {
-  if (active.size >= 2) throw new InputError('Both processing slots are busy. Try again shortly.', 429);
-  const item = { id: randomUUID(), ownerId, title, kind, status: 'processing', created: new Date().toISOString() };
-  active.add(item.id);
+function newJob(ownerId, title, kind, status = 'processing') {
+  if (status === 'processing' && active.size >= 2) throw new InputError('Both processing slots are busy. Try again shortly.', 429);
+  const item = { id: randomUUID(), ownerId, title, kind, status, created: new Date().toISOString() };
+  if (status === 'processing') active.add(item.id);
   catalog.set(item.id, item);
   return item;
 }
@@ -122,8 +122,17 @@ async function publish(item, prepare) {
     item.error = error.code ? 'The server could not store this video. Check available disk space.' : error.message;
     console.error('Job', item.id, error.message);
   } finally {
-    active.delete(item.id);
     await rm(work, { recursive: true, force: true }).catch(error => console.error('Cleanup:', error.message));
+    active.delete(item.id);
+  }
+}
+
+async function runBatch(jobs, link, format, cookies) {
+  for (const item of jobs) {
+    active.add(item.id);
+    item.status = 'processing';
+    item.phase = 'Downloading selected section';
+    await publish(item, work => fetchVideo(link, work, item.range, format, cookies));
   }
 }
 async function serveVideo(req, res, item, attachment) {
@@ -201,6 +210,20 @@ async function handle(req, res) {
       if (input.authorized !== true) throw new InputError('Confirm you have permission to download this video.');
       const link = videoURL(input.url);
       const format = qualityFormat(input.quality);
+      const cookies = user.id === process.env.YOUTUBE_OWNER_SUB ? process.env.YOUTUBE_COOKIES_FILE : undefined;
+      if (input.ranges !== undefined) {
+        if (input.fullVideo === true || input.start != null || input.end != null)
+          throw new InputError('Choose one import mode.');
+        const ranges = parseRanges(input.ranges);
+        const created = new Date().toISOString();
+        const jobs = ranges.map(({ start, end, label }, i) => {
+          const item = newJob(user.id, label, 'Clip', i === 0 ? 'processing' : 'queued');
+          Object.assign(item, { range: { start, end }, position: (i + 1) + '/' + ranges.length, created });
+          return item;
+        });
+        void runBatch(jobs, link, format, cookies);
+        return json(res, 202, jobs);
+      }
       let range;
       if (input.fullVideo !== true) {
         range = { start: timestamp(input.start), end: timestamp(input.end) };
@@ -211,7 +234,6 @@ async function handle(req, res) {
       const item = newJob(user.id, range ? 'YouTube clip' : 'YouTube video', range ? 'Clip' : 'YouTube');
       if (range) item.range = range;
       item.phase = range ? 'Downloading selected section' : 'Downloading full video';
-      const cookies = user.id === process.env.YOUTUBE_OWNER_SUB ? process.env.YOUTUBE_COOKIES_FILE : undefined;
       void publish(item, work => fetchVideo(link, work, range, format, cookies));
       return json(res, 202, item);
     }

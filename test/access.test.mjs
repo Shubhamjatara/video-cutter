@@ -28,7 +28,7 @@ test('Google sessions isolate media and the owner YouTube cookie file', async t 
   const child = spawn(process.execPath, ['--import', bootstrap.href, 'server.mjs'], {
     cwd: new URL('../', import.meta.url), stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', PUBLIC_ORIGIN: origin, DATA_DIR: root,
-      GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret', YTDLP_BIN: 'fixture-downloader',
+      GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret', YTDLP_BIN: 'fixture-downloader', FFMPEG_BIN: 'fixture-ffmpeg',
       YOUTUBE_OWNER_SUB: 'owner', YOUTUBE_COOKIES_FILE: cookieFile }
   });
   const closed = once(child, 'close');
@@ -80,6 +80,30 @@ test('Google sessions isolate media and the owner YouTube cookie file', async t 
     const invocation = JSON.parse(await readFile(path.join(root, job.id + '.json')));
     assert.deepEqual(invocation, { section: '*0.000-1.000', cookie: expectCookies ? 'fixture' : null });
   }
+  const submitBatch = ranges => post('/api/import', owner, { authorized: true,
+    url: 'https://youtu.be/gG9-HCf-2wY', ranges });
+  const original = await (await get('/api/items', owner)).json();
+  const invalid = await submitBatch('4:25 – 5:15\n5:03 - 5:02');
+  assert.equal(invalid.status, 400);
+  assert.match((await invalid.json()).error, /Line 2/);
+  assert.deepEqual(await (await get('/api/items', owner)).json(), original);
+  const batch = await submitBatch('4:25 – 5:15\n1h 2min 3.125s — 01:03:00:250\n265 to 315');
+  assert.equal(batch.status, 202);
+  const jobs = await batch.json();
+  assert.deepEqual(jobs.map(j => j.status), ['processing', 'queued', 'queued']);
+  assert.deepEqual(jobs.map(j => j.position), ['1/3', '2/3', '3/3']);
+  let states;
+  for (let i = 0; i < 100; i++) {
+    const all = await (await get('/api/items', owner)).json();
+    states = jobs.map(j => all.find(item => item.id === j.id).status);
+    if (states.at(-1) === 'ready') break;
+    await pause(20);
+  }
+  assert.deepEqual(states, ['ready', 'failed', 'ready']);
+  assert.deepEqual((await readFile(path.join(root, 'sections.log'), 'utf8')).trim().split('\n').slice(-3),
+    ['*265.000-315.000', '*3723.125-3780.250', '*265.000-315.000']);
+  assert.equal(await (await get('/media/' + jobs[2].id + '?download', owner)).text(), 'mock encoded video');
+  assert.equal((await get('/media/' + jobs[0].id, other)).status, 404);
   assert.equal((await post('/api/logout', owner, {})).status, 204);
   assert.equal((await get('/api/items', owner)).status, 401);
 });

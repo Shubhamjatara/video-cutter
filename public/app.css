@@ -27,3 +27,7 @@ fieldset{border:0;margin:18px 0 0;padding:0;min-width:0}legend{font-size:18px;ma
 
 .import h2{margin-bottom:18px}
 label[for="quality"]{margin-top:14px}
+label[for="importMode"]{margin-top:14px}
+#importMode,#ranges{width:100%;padding:11px 12px;border:1px solid #bac3b7;border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:14px}
+#importMode{margin-bottom:16px}
+#ranges{resize:vertical;font-family:ui-monospace,Consolas,monospace;line-height:1.55}

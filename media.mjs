@@ -30,6 +30,33 @@ export function videoURL(value) {
   return 'https://www.youtube.com/watch?v=' + id;
 }
 
+function rangeTime(text) {
+  // Unit labels allow omitted components, for example "1 hr 5 sec".
+  const units = /^(?:(\d{1,8})\s*(?:h|hrs?|hours?)\s*)?(?:(\d{1,8})\s*(?:m|mins?|minutes?)\s*)?(?:(\d{1,8}(?:\.\d{1,3})?)\s*(?:s|secs?|seconds?))?$/i;
+  const match = units.exec(text);
+  if (match && text) return Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0);
+  return timestamp(text.replace(/^(\d):(?=\d\d:\d\d:\d{3}$)/, '0$1:'));
+}
+
+export function parseRanges(text) {
+  if (typeof text !== 'string') throw new InputError('Paste one start and end time per line.');
+  const ranges = [];
+  for (const [index, line] of text.split(/\r\n?|\n/).entries()) {
+    if (!line.trim()) continue;
+    const parts = line.trim().split(/\s*(?:[-–—]|\bto\b)\s*/i);
+    let start, end;
+    try {
+      if (parts.length !== 2) throw new Error();
+      start = rangeTime(parts[0]);
+      end = rangeTime(parts[1]);
+    } catch { throw new InputError('Line ' + (index + 1) + ': use a range such as 4:25 – 5:15 or 1 hr 2 min – 1 hr 3 min.'); }
+    if (end <= start) throw new InputError('Line ' + (index + 1) + ': end time must be later than start time.');
+    ranges.push({ start, end, label: parts.join(' – ') });
+  }
+  if (!ranges.length) throw new InputError('Paste at least one time range.');
+  return ranges;
+}
+
 function run(program, args, failure, timeout = 60 * 60 * 1000) {
   return new Promise((resolve, reject) => {
     // A separate Linux process group lets a timeout stop helper processes too.

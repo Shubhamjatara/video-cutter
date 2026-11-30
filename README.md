@@ -53,12 +53,26 @@ Keep both Compose filenames in future deploy commands while this feature is enab
 
 **HTTPS through Caddy.** When accessing Cutroom through a reverse proxy, add `PUBLIC_ORIGIN=https://your-cutroom-hostname` to the `.env` file beside `compose.yaml`. Use the Cutroom address from your browser, including any nonstandard public port. If Caddy runs directly on the VPS and proxies to `127.0.0.1:8888`, you can also set `BIND_ADDRESS=127.0.0.1`. Rebuild with `docker compose up -d --build` after updating the source and configuration. The server checks browser submissions against the configured public origin.
 
-1. Paste a YouTube video URL and choose **Download quality**. The default is up to 1080p. Choose **Best available** for the highest source resolution, or select a cap from 144p to 2160p. The cap applies to both clips and entire videos. Play or scrub the embedded YouTube player, click **Mark start** at the first cut point and **Mark end** at the last, then confirm permission and click **Get clip**. Both timestamps are editable and use `HH:MM:SS:mmm`. For example, `00:01:20:250` means 1 minute, 20 seconds and 250 milliseconds. Preview playback streams directly from YouTube. The server requests the selected section when you submit. Select **Import entire video** for a full download.
+1. Paste a YouTube video URL and choose **Download quality**. The default is up to 1080p. Choose **Best available** for the highest source resolution, or select a cap from 144p to 2160p. The cap applies to both clips and entire videos. Play or scrub the embedded YouTube player, click **Mark start** at the first cut point and **Mark end** at the last, then confirm permission and click **Get clip**. Both timestamps are editable and use `HH:MM:SS:mmm`. For example, `00:01:20:250` means 1 minute, 20 seconds and 250 milliseconds. Preview playback streams directly from YouTube. The server requests the selected section when you submit. Choose **Entire video** under **What to import** for a full download.
 2. When the clip appears, preview it or click **Download MP4**. The preview begins at 00:00 of the imported section. You can close the tab after the server accepts a job and reopen it to see the result.
 3. Enter a **Start time** and **End time**, or pause the preview and click **Set to playhead** under either field. For example, `00:12.500` through `00:18.000` selects 5.5 seconds. Plain seconds and `HH:MM:SS.mmm` also work. End must be later than start and within the source duration.
 4. Click **Export clip** to trim the selected item further. To get another section of the original, mark new start and end times in the YouTube player and click **Get clip** again. If the video owner disables embedding or your browser blocks YouTube, you can enter the times manually.
 
 FFmpeg re-encodes each cut so it can start between source keyframes. Playback duration can differ slightly from the requested interval due to frame boundaries and audio padding. The downloaded full video and all clips are MP4 conversions.
+
+### Process multiple clips
+
+Paste the source YouTube URL, choose a quality, and select **Multiple clips** under **What to import**. Enter one range per line:
+
+```text
+4:25 – 5:15
+1:02:10 - 1:03:00
+1 hr 10 min 2.250 sec to 1 hr 11 min
+```
+
+Two clock fields mean minutes and seconds. Three mean hours, minutes and seconds. Fractional seconds and the editor’s `HH:MM:SS:mmm` format also work. Confirm permission and click **Proceed with clips**. Cutroom validates all lines before starting and identifies the line if you need to fix one.
+
+The server processes the ranges in the order pasted, one at a time, even after you close the tab. Each range gets its own entry in the media bin and each successful clip has its own MP4 and four-hour expiration. If a range fails, its error stays in the bin and the next starts. A server restart interrupts unfinished jobs.
 
 ## Request a section with yt-dlp
 
